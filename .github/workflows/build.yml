@@ -1,0 +1,101 @@
+name: Build APK
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: 7.6.4
+      - name: Create Android project
+        run: |
+          mkdir -p proj/app/src/main/java/com/snake/game proj/app/src/main/assets
+          cp "$(ls *.html | head -n 1)" proj/app/src/main/assets/index.html
+          cd proj
+          cat > settings.gradle <<'E'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositories { google(); mavenCentral() } }
+          rootProject.name = "PacmanApp"
+          include ':app'
+          E
+          cat > build.gradle <<'E'
+          plugins { id 'com.android.application' version '7.4.2' apply false }
+          E
+          cat > gradle.properties <<'E'
+          android.useAndroidX=false
+          org.gradle.jvmargs=-Xmx1g
+          E
+          cat > app/build.gradle <<'E'
+          plugins { id 'com.android.application' }
+          android {
+              namespace 'com.snake.game'
+              compileSdk 33
+              defaultConfig {
+                  applicationId "com.pacman.game"
+                  minSdk 16
+                  targetSdk 28
+                  versionCode 1
+                  versionName "1.0"
+              }
+              compileOptions { sourceCompatibility JavaVersion.VERSION_1_8; targetCompatibility JavaVersion.VERSION_1_8 }
+          }
+          E
+          cat > app/src/main/AndroidManifest.xml <<'E'
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <application android:label="Pacman" android:allowBackup="false"
+                  android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen">
+                  <activity android:name=".MainActivity" android:exported="true"
+                      android:configChanges="orientation|screenSize|keyboardHidden">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN"/>
+                          <category android:name="android.intent.category.LAUNCHER"/>
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          E
+          cat > app/src/main/java/com/snake/game/MainActivity.java <<'E'
+          package com.snake.game;
+
+          import android.app.Activity;
+          import android.os.Bundle;
+          import android.webkit.WebSettings;
+          import android.webkit.WebView;
+
+          public class MainActivity extends Activity {
+              private WebView web;
+
+              @Override
+              protected void onCreate(Bundle b) {
+                  super.onCreate(b);
+                  web = new WebView(this);
+                  WebSettings s = web.getSettings();
+                  s.setJavaScriptEnabled(true);
+                  s.setDomStorageEnabled(true);
+                  setContentView(web);
+                  web.loadUrl("file:///android_asset/index.html");
+                  web.requestFocus();
+              }
+
+              @Override
+              protected void onPause() { super.onPause(); web.onPause(); }
+
+              @Override
+              protected void onResume() { super.onResume(); web.onResume(); }
+          }
+          E
+      - name: Build
+        working-directory: proj
+        run: gradle assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pacman-apk
+          path: proj/app/build/outputs/apk/debug/app-debug.apk
