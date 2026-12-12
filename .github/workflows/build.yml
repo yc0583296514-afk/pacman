@@ -7,6 +7,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -17,7 +19,8 @@ jobs:
       - name: Create Android project
         run: |
           mkdir -p proj/app/src/main/java/com/snake/game proj/app/src/main/assets proj/app/src/main/res/drawable
-          cp "$(ls *.html | head -n 1)" proj/app/src/main/assets/index.html
+          F="$(for f in *.html; do echo "$(git log -1 --format=%ct -- "$f") $f"; done | sort -n | tail -n 1 | cut -d' ' -f2-)"
+          cp "$F" proj/app/src/main/assets/index.html
           cd proj
           cat > settings.gradle <<'E'
           pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
@@ -68,13 +71,25 @@ jobs:
 
           import android.app.Activity;
           import android.os.Bundle;
+          import android.view.KeyEvent;
+          import android.view.KeyEvent;
           import android.view.View;
           import android.view.WindowManager;
+          import android.webkit.JavascriptInterface;
           import android.webkit.WebSettings;
           import android.webkit.WebView;
 
           public class MainActivity extends Activity {
               private WebView web;
+
+              public class Bridge {
+                  @JavascriptInterface
+                  public void exit() {
+                      runOnUiThread(new Runnable() {
+                          public void run() { finish(); }
+                      });
+                  }
+              }
 
               @Override
               protected void onCreate(Bundle b) {
@@ -86,10 +101,71 @@ jobs:
                   web.setOverScrollMode(View.OVER_SCROLL_NEVER);
                   web.setVerticalScrollBarEnabled(false);
                   web.setHorizontalScrollBarEnabled(false);
+                  web.addJavascriptInterface(new Bridge(), "Android");
                   getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                   setContentView(web);
                   web.loadUrl("file:///android_asset/index.html");
                   web.requestFocus();
+              }
+
+              private String nameFor(KeyEvent e) {
+                  int c = e.getKeyCode();
+                  if (c == KeyEvent.KEYCODE_DPAD_UP) return "UP";
+                  if (c == KeyEvent.KEYCODE_DPAD_DOWN) return "DOWN";
+                  if (c == KeyEvent.KEYCODE_DPAD_LEFT) return "LEFT";
+                  if (c == KeyEvent.KEYCODE_DPAD_RIGHT) return "RIGHT";
+                  if (c == KeyEvent.KEYCODE_DPAD_CENTER || c == KeyEvent.KEYCODE_ENTER) return "CENTER";
+                  if (c == KeyEvent.KEYCODE_BACK) return "BACK";
+                  if (c == KeyEvent.KEYCODE_STAR || c == KeyEvent.KEYCODE_POUND) return "RESTART";
+                  char d = 0;
+                  if (c >= 7 && c <= 16) d = (char) ('0' + (c - 7));
+                  else if (c >= 144 && c <= 153) d = (char) ('0' + (c - 144));
+                  else {
+                      char n = (char) e.getNumber();
+                      if (n >= '0' && n <= '9') d = n;
+                      else {
+                          char u = (char) e.getUnicodeChar();
+                          if (u >= '0' && u <= '9') d = u;
+                      }
+                  }
+                  if (d == '2') return "UP";
+                  if (d == '8') return "DOWN";
+                  if (d == '4') return "LEFT";
+                  if (d == '6') return "RIGHT";
+                  if (d == '5') return "CENTER";
+                  if (d == '0') return "RESTART";
+                  if (d == '9') return "RESET_HIGH";
+                  return null;
+              }
+
+              @Override
+              public boolean dispatchKeyEvent(KeyEvent e) {
+                  String name = nameFor(e);
+                  if (name == null) return super.dispatchKeyEvent(e);
+                  if (e.getAction() == KeyEvent.ACTION_DOWN) {
+                      boolean dir = name.equals("UP") || name.equals("DOWN") || name.equals("LEFT") || name.equals("RIGHT");
+                      if (dir || e.getRepeatCount() == 0) {
+                          web.loadUrl("javascript:window.__key&&window.__key('" + name + "')");
+                      }
+                  }
+                  return true;
+              }
+
+              @Override
+              public boolean dispatchKeyEvent(KeyEvent e) {
+                  int c = e.getKeyCode();
+                  String k = null;
+                  if (c >= KeyEvent.KEYCODE_0 && c <= KeyEvent.KEYCODE_9) k = String.valueOf(c - KeyEvent.KEYCODE_0);
+                  else if (c >= KeyEvent.KEYCODE_NUMPAD_0 && c <= KeyEvent.KEYCODE_NUMPAD_9) k = String.valueOf(c - KeyEvent.KEYCODE_NUMPAD_0);
+                  else if (c == KeyEvent.KEYCODE_STAR) k = "star";
+                  else if (c == KeyEvent.KEYCODE_POUND) k = "pound";
+                  if (k != null) {
+                      if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) {
+                          web.loadUrl("javascript:window.__k&&window.__k('" + k + "')");
+                      }
+                      return true;
+                  }
+                  return super.dispatchKeyEvent(e);
               }
 
               @Override
@@ -99,9 +175,63 @@ jobs:
               protected void onResume() { super.onResume(); web.onResume(); }
           }
           E
+      - name: Use fixed signing key
+        run: |
+          mkdir -p ~/.android
+          base64 -d > ~/.android/debug.keystore <<'K'
+          MIIJ3QIBAzCCCZYGCSqGSIb3DQEHAaCCCYcEggmDMIIJfzCCBXsGCSqGSIb3DQEHAaCCBWwEggVo
+          MIIFZDCCBWAGCyqGSIb3DQEMCgECoIIE+zCCBPcwKQYKKoZIhvcNAQwBAzAbBBR4cJE/u8hWXLJg
+          bO12/hynCTg/7gIDAMNQBIIEyFFrXkS9zp3CBoFq+wH9cnRpYBQ+eAVKwbx1SaTt6AzEKeK3FuwZ
+          jDw60zIolTa8EiUBHJ0am7NDGt8ISMVFZwLdzk2wqye/r62pzLk5PR8u+u/PD0RzjIIMtF6rvnLy
+          aVzTYMiGbAdHyZF3LJVg7VirMH1EztuaRPNVlElB/3Tn+zwWzPyf8UEyOoWLLTfPXymP7cYKuCaV
+          jHZIq9d98BtVXBTod0RY5a3TQ3TsH9WdhrYbXbS4dN1wnPuthIAI36NHo2E9YMo1zDt6RdWHmmHj
+          mKfbrKQIJTJpEpgGZQLynBhioy/POufWz8ug9ymfo2RCoWmFnMYyaD/XfPVdPaIXMUg8bhP7KOg5
+          PP1gMtckWSNbjpNvBcoP3Kg5oTnp9j0Nc6aJ6cvcj8c73l6yZmjvQAl+QVIffLMr7PHuiJ4zgECa
+          2zfzDrk9WJcpPFbueLedwzPH8USEZpzu8IHFufoJRT8UOYQlv+3srlDsWCn02xWq/S+3CF3V/hCT
+          OTTasF2W3erSLek31d43cJw9RCTsjQOI3M2piu8fglPC9P1aUljYLX7xroh5XRF3saw9Y8XZUuK0
+          N7hm067EGOv/I8M/MWbz/PHr7TwuE0qXhinNrmzk9p8WncfD5HrdQ0ZYaeEpthenxX3CQ6WUb/Gk
+          ChwZqFtfs5yhdhRDEMMrwb8TcNa788BQqjJgK2wgiAvnJtWwmgRZfzk2VH4nIyS1ub8f7PKBTWGJ
+          GTSOF7ewGWDuWIgKWyhCvC924ROZCzUClI8jgvZhR5DoqLYuHDOc11mr8gOTVr1ergbFhfN6OPzE
+          JwLgLkO9xszyxKLOlOfZ5pJurr4izhzngJkhgXj81hTWAd2DQCUCV38rwkSZT3ANecfEq6o+dRzl
+          cjaDfm8Z+p4NBaEbyrGL+YMvvNWJ684H2z7pqBDVIUZI4hxsy/UUWMLgQm6y14TVAmkZA5yu+oaG
+          h/Q18+QoylrMHkTJI5RKwEcXDlmtpMMPn3XGkaU9iNO1wZiKEhutdFza8PCsYL7Jfm6K8YNDU4p+
+          rMl4mEHvf48+Q7PUTYpotH+lkSpTfYHFWVE6ZYiFzCynZWD6bJLpADDNXi4r69WUBbswXPOUGECM
+          eM6LIqaHL1GkGRDlocjcZN8D1EnqzxXegdXVFYsY2MzlBpsMZzhESNb/n3lmOldpHO+DoszQ/ZkT
+          jsjwHvlUnR5ZqYuhmmcgCLyE19UOb1547zPc+uNAh6/Z1aK7jZAJ9v7t7IV0umW6Ho2ggtMMQFS+
+          xwGA8CqZcK9m89f8UA2ufMU9INw9z7oeVcV1OWAv1TVmlQeV0MBKE/JskiL5wBb+A863Xv+KiuJB
+          ZfEUb8TSWg1xddNsYZ0HMYE2f53VgJKot60JuyGg84RINJtMI99Zo5nWEq+xV69yq7A/jGxtuXlC
+          zS5xJY2afpLed5XORXyMMIGIN0FjvWnC10ULSf5VQqBgo0puKCJmTXJLZadkt8+mffUEdQIajOeL
+          7jJcCehU2uPZhHlkghqE4Fw8b22dGuz2sf/Z9dfDkBLKvNCv0dLAvilo223dSa7TlEDeZTEoga7P
+          1ATtiiI/w4CKEhoUQoARZr6bix4Zr1/oiIErpLhu/u0wyw9J6AhkWHLu57Y9EDFSMC0GCSqGSIb3
+          DQEJFDEgHh4AYQBuAGQAcgBvAGkAZABkAGUAYgB1AGcAawBlAHkwIQYJKoZIhvcNAQkVMRQEElRp
+          bWUgMTc5NzEwMjU5ODE4MDCCA/wGCSqGSIb3DQEHBqCCA+0wggPpAgEAMIID4gYJKoZIhvcNAQcB
+          MCkGCiqGSIb3DQEMAQYwGwQUO6W0fRtcZ7tog4iMSBt9l7ZFy9QCAwDDUICCA6jlGEI4froVbwkg
+          mHQcAMlH8+cwhOAt0LZvLTzckFeWMmmOkSXqLUHnUY0bGHmhDJ6GQ99FT8QW12VwvsK+PUScCHkx
+          o8083cvDi0sIDYcH7drQBDMO0wu4m5eVxb4nyatrSbC8PKuJxLWQ5/BfYwRSH2AEb7en5yvaLOfN
+          p8r28ntEoEffbIXu+0iQnCtKb9d7YkDX0COVxe/FKXv/ZhyPZle2akKHuC3OejlkFs/SgGNNas30
+          yQIe1EgBQTUPfbCvTvMa8T6JzH72wePOfPf9EpAQ2bH/rAqfedWccjnOA+c90wPnnluMr9wwmxvG
+          KZbsMgCbQJprqFwMALyzMAHxfAGfz0ltDlVHix3jqB8L7zy3pjZH96j0ELh1So3fDqatUGiZeQg9
+          hQijJqyrsxg9tHPdMIRAuJkXeD6BDDzBhpsQO/Uze0j+1zvefUVBWr0khYS8H9ovQeJlhgm96FfE
+          uyZZruiqSuBdcSWcugFFldbBghZGRnqfpIkKobhEDN53rb17azFIvg8H/ezyoiTaNBb5m0UMk0ju
+          DJL0BdVqb5T+9l6VLwaMhTAKy6elEZLCJ8zYp0gHZks0UQvrab/bqw+RKiqO+uJcIQcExBp+09lb
+          YaLEppzbTZmRdV4bA+JkHuQeBRjxhH2YVZzGkgkice9HWtixhyw87z2HiH+i8oy3AIAPuPxH9Wr6
+          2KVoXQNbSNOhoIZF+9Hb9sySL07DkczEP+yipoZ3rY328VtIcvbbfSY+t02OMjvjE0d/iZoph/Mp
+          2CSotNAk/diNsEqGqHEraJuJ1W5FI7hUXac0RwYvoz3mvnJyRasO6OqAEiAdQOUj2hqR4vLyLo5s
+          cZOlBGZcsH16eNZ5ob6t6dXeQH6MVFfpGCYs8VfMM6DlBgUGRs75zIyhQSuqI7ikcpKPTTkvvDqS
+          3jlE4JfCKlhL8o/uOYI/4to4RBpYX5wjL8Nre9xmgyC8QBQx+0hrWn0QWL6ukn8tCBHe4LcSYe34
+          yBsOVIO/84N35Z25vREcydBJwwTbSFjvXrO0s/ITMdvg+3g8+DSTLtoZxFacs6BcUQB4BOz/4A8W
+          117sRN7Vnr/R4STEzl8vOhEQAQX+dodWDNqdtbXy9YKltiFxzCE4AdtKAQ3EpHN58TNZcDIB1qtu
+          oG0Fw6gA83NH4U1Zfsnh7pcM/85qxssDaaw0cnwLXmd455FTUctfEoY2J/Feh8wj9+gwBacvWpdG
+          E7TDTDLW82WsQrGiWPEwPjAhMAkGBSsOAwIaBQAEFMButQh6X62y/WwOdeAKdxii1IMhBBToRkGq
+          +ryoaIHgDfQCVgmdzyCm2wIDAYag
+          K
       - name: Build
         working-directory: proj
-        run: gradle assembleDebug
+        env:
+          VC: ${{ github.run_number }}
+        run: |
+          sed -i "s/versionCode 1/versionCode $VC/" app/build.gradle
+          gradle assembleDebug
       - uses: actions/upload-artifact@v4
         with:
           name: pacman-apk
