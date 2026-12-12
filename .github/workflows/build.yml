@@ -72,7 +72,6 @@ jobs:
           import android.app.Activity;
           import android.os.Bundle;
           import android.view.KeyEvent;
-          import android.view.KeyEvent;
           import android.view.View;
           import android.view.WindowManager;
           import android.webkit.JavascriptInterface;
@@ -106,49 +105,6 @@ jobs:
                   setContentView(web);
                   web.loadUrl("file:///android_asset/index.html");
                   web.requestFocus();
-              }
-
-              private String nameFor(KeyEvent e) {
-                  int c = e.getKeyCode();
-                  if (c == KeyEvent.KEYCODE_DPAD_UP) return "UP";
-                  if (c == KeyEvent.KEYCODE_DPAD_DOWN) return "DOWN";
-                  if (c == KeyEvent.KEYCODE_DPAD_LEFT) return "LEFT";
-                  if (c == KeyEvent.KEYCODE_DPAD_RIGHT) return "RIGHT";
-                  if (c == KeyEvent.KEYCODE_DPAD_CENTER || c == KeyEvent.KEYCODE_ENTER) return "CENTER";
-                  if (c == KeyEvent.KEYCODE_BACK) return "BACK";
-                  if (c == KeyEvent.KEYCODE_STAR || c == KeyEvent.KEYCODE_POUND) return "RESTART";
-                  char d = 0;
-                  if (c >= 7 && c <= 16) d = (char) ('0' + (c - 7));
-                  else if (c >= 144 && c <= 153) d = (char) ('0' + (c - 144));
-                  else {
-                      char n = (char) e.getNumber();
-                      if (n >= '0' && n <= '9') d = n;
-                      else {
-                          char u = (char) e.getUnicodeChar();
-                          if (u >= '0' && u <= '9') d = u;
-                      }
-                  }
-                  if (d == '2') return "UP";
-                  if (d == '8') return "DOWN";
-                  if (d == '4') return "LEFT";
-                  if (d == '6') return "RIGHT";
-                  if (d == '5') return "CENTER";
-                  if (d == '0') return "RESTART";
-                  if (d == '9') return "RESET_HIGH";
-                  return null;
-              }
-
-              @Override
-              public boolean dispatchKeyEvent(KeyEvent e) {
-                  String name = nameFor(e);
-                  if (name == null) return super.dispatchKeyEvent(e);
-                  if (e.getAction() == KeyEvent.ACTION_DOWN) {
-                      boolean dir = name.equals("UP") || name.equals("DOWN") || name.equals("LEFT") || name.equals("RIGHT");
-                      if (dir || e.getRepeatCount() == 0) {
-                          web.loadUrl("javascript:window.__key&&window.__key('" + name + "')");
-                      }
-                  }
-                  return true;
               }
 
               @Override
