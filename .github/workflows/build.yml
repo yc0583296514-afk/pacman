@@ -16,7 +16,7 @@ jobs:
           gradle-version: 7.6.4
       - name: Create Android project
         run: |
-          mkdir -p proj/app/src/main/java/com/snake/game proj/app/src/main/assets
+          mkdir -p proj/app/src/main/java/com/snake/game proj/app/src/main/assets proj/app/src/main/res/drawable
           cp "$(ls *.html | head -n 1)" proj/app/src/main/assets/index.html
           cd proj
           cat > settings.gradle <<'E'
@@ -47,10 +47,11 @@ jobs:
               compileOptions { sourceCompatibility JavaVersion.VERSION_1_8; targetCompatibility JavaVersion.VERSION_1_8 }
           }
           E
+          cp "$(ls ../icon*.png | head -n 1)" app/src/main/res/drawable/ic_launcher.png
           cat > app/src/main/AndroidManifest.xml <<'E'
           <?xml version="1.0" encoding="utf-8"?>
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-              <application android:label="Pacman" android:allowBackup="false"
+              <application android:label="Pacman" android:icon="@drawable/ic_launcher" android:allowBackup="false"
                   android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen">
                   <activity android:name=".MainActivity" android:exported="true"
                       android:configChanges="orientation|screenSize|keyboardHidden">
@@ -67,6 +68,8 @@ jobs:
 
           import android.app.Activity;
           import android.os.Bundle;
+          import android.view.View;
+          import android.view.WindowManager;
           import android.webkit.WebSettings;
           import android.webkit.WebView;
 
@@ -80,6 +83,10 @@ jobs:
                   WebSettings s = web.getSettings();
                   s.setJavaScriptEnabled(true);
                   s.setDomStorageEnabled(true);
+                  web.setOverScrollMode(View.OVER_SCROLL_NEVER);
+                  web.setVerticalScrollBarEnabled(false);
+                  web.setHorizontalScrollBarEnabled(false);
+                  getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                   setContentView(web);
                   web.loadUrl("file:///android_asset/index.html");
                   web.requestFocus();
