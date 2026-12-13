@@ -81,6 +81,10 @@ jobs:
 
           public class MainActivity extends Activity {
               private WebView web;
+              private long lastTime = -1;
+              private int lastCode = -1;
+              private int lastAction = -1;
+              private boolean lastResult = false;
 
               public class Bridge {
                   @JavascriptInterface
@@ -91,16 +95,84 @@ jobs:
                   }
               }
 
+              private class KeyWebView extends WebView {
+                  KeyWebView(Activity a) { super(a); }
+
+                  @Override
+                  public boolean dispatchKeyEventPreIme(KeyEvent e) {
+                      if (handleKey(e)) return true;
+                      return super.dispatchKeyEventPreIme(e);
+                  }
+              }
+
+              private void js(String code) {
+                  if (web != null) web.loadUrl("javascript:" + code);
+              }
+
+              private String mapKey(KeyEvent e) {
+                  int c = e.getKeyCode();
+                  if (c >= KeyEvent.KEYCODE_0 && c <= KeyEvent.KEYCODE_9) return String.valueOf(c - KeyEvent.KEYCODE_0);
+                  if (c >= KeyEvent.KEYCODE_NUMPAD_0 && c <= KeyEvent.KEYCODE_NUMPAD_9) return String.valueOf(c - KeyEvent.KEYCODE_NUMPAD_0);
+                  if (c == KeyEvent.KEYCODE_STAR) return "star";
+                  if (c == KeyEvent.KEYCODE_POUND) return "pound";
+                  if (c == KeyEvent.KEYCODE_SOFT_LEFT || c == KeyEvent.KEYCODE_MENU) return "softleft";
+                  if (c == KeyEvent.KEYCODE_SOFT_RIGHT) return "softright";
+                  if (c == KeyEvent.KEYCODE_BACK) return "back";
+                  int u = e.getUnicodeChar();
+                  if (u >= 48 && u <= 57) return String.valueOf((char) u);
+                  if (u == 42) return "star";
+                  if (u == 35) return "pound";
+                  int s = e.getScanCode();
+                  if (s >= 2 && s <= 10) return String.valueOf(s - 1);
+                  if (s == 11) return "0";
+                  return null;
+              }
+
+              private boolean handleKey(KeyEvent e) {
+                  if (e.getEventTime() == lastTime && e.getKeyCode() == lastCode && e.getAction() == lastAction) return lastResult;
+                  boolean handled = false;
+                  String chars = null;
+                  if (e.getAction() == KeyEvent.ACTION_MULTIPLE) chars = e.getCharacters();
+                  if (chars != null) {
+                      for (int i = 0; i < chars.length(); i++) {
+                          char ch = chars.charAt(i);
+                          String n = null;
+                          if (ch == '*') n = "star";
+                          else if (ch == '#') n = "pound";
+                          else if (ch >= '0' && ch <= '9') n = String.valueOf(ch);
+                          if (n != null) {
+                              js("window.__k&&window.__k('" + n + "','chars')");
+                              handled = true;
+                          }
+                      }
+                  } else {
+                      String k = mapKey(e);
+                      if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) {
+                          String dbg = "j" + e.getKeyCode() + " s" + e.getScanCode() + " u" + e.getUnicodeChar();
+                          if (k != null) js("window.__k&&window.__k('" + k + "','" + dbg + "')");
+                          else js("window.__d&&window.__d('K " + dbg + "')");
+                      }
+                      handled = (k != null);
+                  }
+                  lastTime = e.getEventTime();
+                  lastCode = e.getKeyCode();
+                  lastAction = e.getAction();
+                  lastResult = handled;
+                  return handled;
+              }
+
               @Override
               protected void onCreate(Bundle b) {
                   super.onCreate(b);
-                  web = new WebView(this);
+                  web = new KeyWebView(this);
                   WebSettings s = web.getSettings();
                   s.setJavaScriptEnabled(true);
                   s.setDomStorageEnabled(true);
                   web.setOverScrollMode(View.OVER_SCROLL_NEVER);
                   web.setVerticalScrollBarEnabled(false);
                   web.setHorizontalScrollBarEnabled(false);
+                  web.setFocusable(true);
+                  web.setFocusableInTouchMode(true);
                   web.addJavascriptInterface(new Bridge(), "Android");
                   getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
                   setContentView(web);
@@ -110,28 +182,14 @@ jobs:
 
               @Override
               public boolean dispatchKeyEvent(KeyEvent e) {
-                  int c = e.getKeyCode();
-                  String k = null;
-                  if (c >= KeyEvent.KEYCODE_0 && c <= KeyEvent.KEYCODE_9) k = String.valueOf(c - KeyEvent.KEYCODE_0);
-                  else if (c >= KeyEvent.KEYCODE_NUMPAD_0 && c <= KeyEvent.KEYCODE_NUMPAD_9) k = String.valueOf(c - KeyEvent.KEYCODE_NUMPAD_0);
-                  else if (c == KeyEvent.KEYCODE_STAR) k = "star";
-                  else if (c == KeyEvent.KEYCODE_POUND) k = "pound";
-                  else if (c == KeyEvent.KEYCODE_SOFT_LEFT || c == KeyEvent.KEYCODE_MENU) k = "softleft";
-                  else if (c == KeyEvent.KEYCODE_SOFT_RIGHT) k = "softright";
-                  else if (c == KeyEvent.KEYCODE_BACK) k = "back";
-                  if (k != null) {
-                      if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) {
-                          web.loadUrl("javascript:window.__k&&window.__k('" + k + "')");
-                      }
-                      return true;
-                  }
+                  if (handleKey(e)) return true;
                   return super.dispatchKeyEvent(e);
               }
 
               @Override
               public boolean dispatchGenericMotionEvent(MotionEvent ev) {
                   if (ev.getAction() == MotionEvent.ACTION_HOVER_MOVE) {
-                      web.loadUrl("javascript:window.__p&&window.__p(" + ev.getX() + "," + ev.getY() + "," + web.getWidth() + "," + web.getHeight() + ")");
+                      js("window.__p&&window.__p(" + ev.getX() + "," + ev.getY() + "," + web.getWidth() + "," + web.getHeight() + ")");
                   }
                   return super.dispatchGenericMotionEvent(ev);
               }
