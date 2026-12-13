@@ -72,6 +72,7 @@ jobs:
           import android.app.Activity;
           import android.os.Bundle;
           import android.view.KeyEvent;
+          import android.view.MotionEvent;
           import android.view.View;
           import android.view.WindowManager;
           import android.webkit.JavascriptInterface;
@@ -115,6 +116,9 @@ jobs:
                   else if (c >= KeyEvent.KEYCODE_NUMPAD_0 && c <= KeyEvent.KEYCODE_NUMPAD_9) k = String.valueOf(c - KeyEvent.KEYCODE_NUMPAD_0);
                   else if (c == KeyEvent.KEYCODE_STAR) k = "star";
                   else if (c == KeyEvent.KEYCODE_POUND) k = "pound";
+                  else if (c == KeyEvent.KEYCODE_SOFT_LEFT || c == KeyEvent.KEYCODE_MENU) k = "softleft";
+                  else if (c == KeyEvent.KEYCODE_SOFT_RIGHT) k = "softright";
+                  else if (c == KeyEvent.KEYCODE_BACK) k = "back";
                   if (k != null) {
                       if (e.getAction() == KeyEvent.ACTION_DOWN && e.getRepeatCount() == 0) {
                           web.loadUrl("javascript:window.__k&&window.__k('" + k + "')");
@@ -122,6 +126,14 @@ jobs:
                       return true;
                   }
                   return super.dispatchKeyEvent(e);
+              }
+
+              @Override
+              public boolean dispatchGenericMotionEvent(MotionEvent ev) {
+                  if (ev.getAction() == MotionEvent.ACTION_HOVER_MOVE) {
+                      web.loadUrl("javascript:window.__p&&window.__p(" + ev.getX() + "," + ev.getY() + "," + web.getWidth() + "," + web.getHeight() + ")");
+                  }
+                  return super.dispatchGenericMotionEvent(ev);
               }
 
               @Override
