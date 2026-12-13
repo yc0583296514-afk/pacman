@@ -106,7 +106,9 @@ jobs:
               }
 
               private void js(String code) {
-                  if (web != null) web.loadUrl("javascript:" + code);
+                  if (web == null) return;
+                  if (android.os.Build.VERSION.SDK_INT >= 19) web.evaluateJavascript(code, null);
+                  else web.loadUrl("javascript:" + code);
               }
 
               private String mapKey(KeyEvent e) {
