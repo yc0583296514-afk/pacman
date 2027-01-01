@@ -2,6 +2,8 @@ name: Build APK
 on:
   push:
   workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -264,3 +266,12 @@ jobs:
         with:
           name: pacman-apk
           path: proj/app/build/outputs/apk/debug/app-debug.apk
+      - name: Publish the APK on the Releases page
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN: ${{ github.run_number }}
+        run: |
+          cp proj/app/build/outputs/apk/debug/app-debug.apk pacman.apk
+          gh release create "build-$RUN" pacman.apk --target "$GITHUB_SHA" --title "Pacman build $RUN" --notes "Download pacman.apk and install it on the phone." --latest
